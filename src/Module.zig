@@ -333,6 +333,17 @@ pub fn search(self: *const Module, ref: Reference) []Verse {
     return self.verses[start..end];
 }
 
+/// Check if a reference exists. Returns true
+/// if `search(ref)` would return content.
+pub fn exists(self: *const Module, ref: Reference) bool {
+    var start: usize = 0;
+    while (start < self.verses.len) : (start += 1) {
+        if (ref.match(&self.verses[start].reference) != .gt) break;
+    }
+    if (start == self.verses.len) return false;
+    return ref.match(&self.verses[start].reference) == .eq;
+}
+
 pub const Error = error{
     InvalidModuleVersion,
     InvalidModuleData,
@@ -369,7 +380,7 @@ fn nextTokenParagraphOrdered(
     io: std.Io,
     reader: anytype,
 ) (Dir.OpenError || Dir.ReadFileAllocError || Parsing.Error || Allocator.Error)!Token {
-    const token:Token = try reader.next(allocator, io);
+    const token: Token = try reader.next(allocator, io);
     if (vp_carry != null) {
         const t = vp_carry.?;
         vp_carry = null;
@@ -634,6 +645,12 @@ test "load_save_binary" {
     // Check the re-loaded contents
     try expectEqual(module.paragraphs.len, module2.paragraphs.len);
     try expectEqual(module.verses.len, module2.verses.len);
+
+
+    try expectEqual(23, module.search(.{.book = .matthew, .chapter = 2 }).len);
+    try expectEqual(0, module.search(.{.book = .matthew, .chapter = 40 }).len);
+    try expectEqual(true, module.exists(.{.book = .matthew, .chapter = 2 }));
+    try expectEqual(false, module.exists(.{.book = .matthew, .chapter = 40 }));
 }
 
 const std = @import("std");
