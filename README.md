@@ -23,6 +23,14 @@ into the module reader.
        Nestle reader      reader       sbl.bin
           SBL reader                   byzantine.bin
 
+## Build
+
+With zig 0.17.1 use:
+
+    zig build --release=safe
+
+Then place the `./zig-out/bin/modules` binary in your executable path.
+
 
 ## Usage
 
