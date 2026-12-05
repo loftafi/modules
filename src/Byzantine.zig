@@ -10,10 +10,10 @@ const files = [_][]const u8{
 pub fn reader() type {
     return struct {
         const Self = @This();
-        parser: Parser,
+        parser_parsed: Parser,
         original: []u8,
         data: []u8,
-        parser2: Parser,
+        parser_text: Parser,
         data2: []u8,
         files_index: usize = 0,
         carryover_token: Token = .unknown,
@@ -32,12 +32,12 @@ pub fn reader() type {
             var filename = try bufPrint(&buf, "{s}.BP5", .{files[0]});
             const data = try load_file_bytes(allocator, io, dir, filename);
             errdefer allocator.free(data);
-            const parser = Parser.init(data, book);
+            const parser_parsed = Parser.init(data, book);
 
             filename = try bufPrint(&buf, "{s}.TXT", .{files[0]});
             const data2 = try load_file_bytes(allocator, io, dir, filename);
             errdefer allocator.free(data2);
-            const parser2 = Parser.init(data2, book);
+            const parser_text = Parser.init(data2, book);
 
             if (verbose)
                 debug("reading book {s}", .{@tagName(book)});
@@ -45,9 +45,9 @@ pub fn reader() type {
             return .{
                 .original = data,
                 .data = data,
-                .parser = parser,
+                .parser_parsed = parser_parsed,
                 .data2 = data2,
-                .parser2 = parser2,
+                .parser_text = parser_text,
                 .files_index = 0,
                 .carryover_token = .unknown,
                 .verbose = verbose,
@@ -60,8 +60,8 @@ pub fn reader() type {
             self.* = undefined;
         }
 
-        // Read parser2 tokens for paragraph and accentation,
-        // supplimented by parser1 tokens for parsing data.
+        // Read `parser_text` tokens for paragraph and accentation,
+        // supplimented by `parser_parsed` tokens for parsing data.
         pub fn next(
             self: *Self,
             allocator: Allocator,
@@ -70,7 +70,7 @@ pub fn reader() type {
             var token: Token = .{ .unknown = {} };
 
             if (self.carryover_token == .unknown) {
-                token = try self.parser.next();
+                token = try self.parser_parsed.next();
             } else {
                 token = self.carryover_token;
                 self.carryover_token = .unknown;
@@ -94,7 +94,7 @@ pub fn reader() type {
                 allocator.free(self.data);
                 self.data = try load_file_bytes(allocator, io, dir, filename);
                 errdefer allocator.free(self.data);
-                self.parser = Parser.init(self.data, book);
+                self.parser_parsed = Parser.init(self.data, book);
 
                 filename = try bufPrint(&buf, "{s}.TXT", .{
                     files[self.files_index],
@@ -102,19 +102,19 @@ pub fn reader() type {
                 allocator.free(self.data2);
                 self.data2 = try load_file_bytes(allocator, io, dir, filename);
                 errdefer allocator.free(self.data2);
-                self.parser2 = Parser.init(self.data2, book);
+                self.parser_text = Parser.init(self.data2, book);
 
                 debug("reading book {s}", .{@tagName(book)});
 
                 self.files_index += 1;
-                token = try self.parser.next();
+                token = try self.parser_parsed.next();
             }
 
             // Read our secondary file for paragraph markers and word accentation
             switch (token) {
                 .verse => {
                     // Secondary parser should have the same verse marker for us
-                    const token2 = try self.parser2.next();
+                    const token2 = try self.parser_text.next();
                     if (token2 == .paragraph) {
                         self.carryover_token = token;
                         if (self.verbose)
@@ -143,7 +143,7 @@ pub fn reader() type {
                 .word => {
                     // Secondary parser should have the same word for us, but
                     // it might be a paragraph.
-                    const token2 = try self.parser2.next();
+                    const token2 = try self.parser_text.next();
                     if (token2 == .paragraph) {
                         if (self.verbose)
                             debug("BP5({s} {s}) holdback. TXT({s})", .{
@@ -185,7 +185,7 @@ pub fn reader() type {
         }
 
         pub fn debug_slice(self: *Self) []const u8 {
-            return self.parser.debug_slice();
+            return self.parser_parsed.debug_slice();
         }
     };
 }
@@ -621,8 +621,8 @@ test "basic" {
     _ = try ev(.strongs, try p.next());
     const p1 = try p.next();
     _ = try ev(.parsing, p1);
-    try expectEqual(.noun , p1.parsing.part_of_speech);
-    try expectEqual(.neuter , p1.parsing.gender);
+    try expectEqual(.noun, p1.parsing.part_of_speech);
+    try expectEqual(.neuter, p1.parsing.gender);
     v = try ev(.word, try p.next());
     try expectEqualStrings("μου", v.word.word);
     _ = try ev(.strongs, try p.next());
