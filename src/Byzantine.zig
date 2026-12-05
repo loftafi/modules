@@ -11,7 +11,6 @@ pub fn reader() type {
     return struct {
         const Self = @This();
         parser_parsed: Parser,
-        original: []u8,
         data: []u8,
         parser_text: Parser,
         data2: []u8,
@@ -43,7 +42,6 @@ pub fn reader() type {
                 debug("reading book {s}", .{@tagName(book)});
 
             return .{
-                .original = data,
                 .data = data,
                 .parser_parsed = parser_parsed,
                 .data2 = data2,
@@ -714,7 +712,6 @@ test "paragraph handling" {
     const parser_parsed = Parser.init(&parsing_data, .mark);
     const parser_text = Parser.init(&text_data, .mark);
     i = .{
-        .original = &parsing_data,
         .data = &parsing_data,
         .parser_parsed = parser_parsed,
         .data2 = &text_data,
