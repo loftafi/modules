@@ -136,9 +136,9 @@ pub fn import(
             .parsing => {
                 if (previous_word) |word| {
                     word.parsing = t.parsing;
-                    err("add parsing {s} <- {f}", .{ word.word(text.written()), t.parsing });
+                    //debug("add parsing {s} <- {f}", .{ word.word(text.written()), t.parsing });
                 } else {
-                    err("no word for parsing: {f}", .{t.parsing});
+                    err("found parsing token '{f}' without preceeding word.", .{t.parsing});
                 }
             },
             .variant_end => {
@@ -373,13 +373,16 @@ fn nextToken(
 ) (Dir.OpenError || Dir.ReadFileAllocError || Parsing.Error || Allocator.Error)!Token {
     if (next_carry) |n| {
         next_carry = null;
+        previous = n;
         return n;
     }
     const next = try nextTokenParagraphOrdered(allocator, io, reader);
-    if (previous != null and previous.? != .paragraph and next == .verse and next.verse.verse == 1) {
-        next_carry = next;
-        previous = .{ .paragraph = {} };
-        return previous.?;
+    if (previous != null and previous.? != .paragraph) {
+        if (next == .verse and next.verse.verse == 1) {
+            next_carry = next;
+            previous = .{ .paragraph = {} };
+            return previous.?;
+        }
     }
     previous = next;
     return next;
@@ -393,12 +396,12 @@ fn nextTokenParagraphOrdered(
     io: std.Io,
     reader: anytype,
 ) (Dir.OpenError || Dir.ReadFileAllocError || Parsing.Error || Allocator.Error)!Token {
-    const token: Token = try reader.next(allocator, io);
     if (vp_carry != null) {
         const t = vp_carry.?;
         vp_carry = null;
         return t;
     }
+    const token: Token = try reader.next(allocator, io);
     if (token == .verse) {
         const next = try reader.next(allocator, io);
         if (next == .paragraph) {
@@ -558,7 +561,7 @@ test "load_save_binary" {
         try expectEqual(.noun, w.parsing.part_of_speech);
 
         const last_paragraph = module.paragraphs[module.paragraphs.len - 1];
-        try expectEqualStrings("η", last_paragraph.words[0].word(last_paragraph.text));
+        try expectEqualStrings("Ἡ", last_paragraph.words[0].word(last_paragraph.text));
     }
 
     // Load the binary module
