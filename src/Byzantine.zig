@@ -619,7 +619,10 @@ test "basic" {
     v = try ev(.word, try p.next());
     try expectEqualStrings("τεκνια", v.word.word);
     _ = try ev(.strongs, try p.next());
-    _ = try ev(.parsing, try p.next());
+    const p1 = try p.next();
+    _ = try ev(.parsing, p1);
+    try expectEqual(.noun , p1.parsing.part_of_speech);
+    try expectEqual(.neuter , p1.parsing.gender);
     v = try ev(.word, try p.next());
     try expectEqualStrings("μου", v.word.word);
     _ = try ev(.strongs, try p.next());

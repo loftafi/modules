@@ -399,106 +399,6 @@ fn nextTokenParagraphOrdered(
     return token;
 }
 
-/// A paragraph is a small unit of text that belongs to a module.
-/// A paragraph contains of words that can be tagged. Verse numbers
-/// are attached to words in a paragraph.
-pub const Paragraph = struct {
-    /// Base text of the paragraph.
-    text: []const u8,
-
-    /// A pointer to each word in the paragraph.
-    words: []Word,
-
-    /// List of verse markers that appear in this paragraph
-    verses: []Verse,
-
-    pub fn deinit(self: *Paragraph, gpa: Allocator) void {
-        if (self.text.len > 0) gpa.free(self.text);
-        if (self.words.len > 0) gpa.free(self.words);
-        if (self.verses.len > 0) gpa.free(self.verses);
-        self.* = undefined;
-    }
-
-    pub fn writeBinary(self: *const Paragraph, writer: *Writer) Writer.Error!void {
-        try writer.writeInt(u32, @as(u32, @intCast(self.text.len)), .little);
-        try writer.writeAll(self.text);
-        try writer.writeInt(u16, @as(u16, @intCast(self.words.len)), .little);
-        for (self.words) |word| {
-            try writer.writeInt(u16, @as(u16, @intCast(word.text_start)), .little);
-            try writer.writeInt(u16, @as(u16, @intCast(word.text_end)), .little);
-            try writer.writeInt(u16, @as(u16, @intCast(word.word_start)), .little);
-            try writer.writeInt(u16, @as(u16, @intCast(word.word_end)), .little);
-            try writer.writeInt(u32, @as(u32, @backingInt(word.parsing)), .little);
-        }
-        try writer.writeInt(u16, @as(u16, @intCast(self.verses.len)), .little);
-        for (self.verses) |verse| {
-            try writer.writeInt(u16, @as(u16, @intCast(verse.index)), .little);
-            try writer.writeInt(u16, @as(u16, @backingInt(verse.reference.book)), .little);
-            try writer.writeInt(u16, @as(u16, @intCast(verse.reference.chapter)), .little);
-            try writer.writeInt(u16, @as(u16, @intCast(verse.reference.verse)), .little);
-        }
-    }
-
-    pub fn readBinary(
-        gpa: Allocator,
-        reader: *Reader,
-        module: praxis.Module,
-        paragraph_counter: u32,
-    ) (Reader.Error || Allocator.Error || Error)!Paragraph {
-        const len = try reader.takeInt(u32, .little);
-        if (len == 0) {
-            err("read paragraph text failed.  paragraph text length is zero.", .{});
-            return Error.InvalidModuleData;
-        }
-        const text = try gpa.alloc(u8, len);
-        errdefer gpa.free(text);
-        reader.readSliceAll(text) catch |e| {
-            err("read paragraph text failed. len={d} err={t}", .{ len, e });
-            return e;
-        };
-        const word_count = try reader.takeInt(u16, .little);
-        if (word_count == 0) {
-            err("read paragraph text failed.  paragraph word count is zero.", .{});
-            return Error.InvalidModuleData;
-        }
-        var words = try gpa.alloc(Word, word_count);
-        errdefer gpa.free(words);
-        for (0..word_count) |i| {
-            words[i] = .{
-                .text_start = try reader.takeInt(u16, .little),
-                .text_end = try reader.takeInt(u16, .little),
-                .word_start = try reader.takeInt(u16, .little),
-                .word_end = try reader.takeInt(u16, .little),
-                .parsing = @fromBackingInt(try reader.takeInt(u32, .little)),
-            };
-        }
-        var verses: []Verse = &.{};
-        errdefer if (verses.len > 0) gpa.free(verses);
-        const verse_count = try reader.takeInt(u16, .little);
-        if (verse_count > 0) {
-            verses = try gpa.alloc(Verse, verse_count);
-            for (0..verse_count) |i| {
-                verses[i] = .{
-                    .index = try reader.takeInt(u16, .little),
-                    .reference = .{
-                        .module = module,
-                        .book = @fromBackingInt(@intCast(try reader.takeInt(u16, .little))),
-                        .chapter = try reader.takeInt(u16, .little),
-                        .verse = try reader.takeInt(u16, .little),
-                    },
-                    .paragraph = paragraph_counter,
-                };
-            }
-        }
-
-        return .{
-            .text = text,
-            .words = words,
-            .verses = verses,
-        };
-    }
-};
-
 /// A verse is a marker or bookmark into paragraphs of a module.
 pub const Verse = struct {
     reference: Reference,
@@ -646,11 +546,18 @@ test "load_save_binary" {
     try expectEqual(module.paragraphs.len, module2.paragraphs.len);
     try expectEqual(module.verses.len, module2.verses.len);
 
-
-    try expectEqual(23, module.search(.{.book = .matthew, .chapter = 2 }).len);
-    try expectEqual(0, module.search(.{.book = .matthew, .chapter = 40 }).len);
-    try expectEqual(true, module.exists(.{.book = .matthew, .chapter = 2 }));
-    try expectEqual(false, module.exists(.{.book = .matthew, .chapter = 40 }));
+    try expectEqual(23, module.search(.{ .book = .matthew, .chapter = 2 }).len);
+    try expectEqual(0, module.search(.{ .book = .matthew, .chapter = 40 }).len);
+    try expectEqual(true, module.exists(.{ .book = .matthew, .chapter = 2 }));
+    try expectEqual(false, module.exists(.{ .book = .matthew, .chapter = 40 }));
+    const v = module.search(.{ .book = .john, .chapter = 1, .verse = 1 });
+    try expectEqual(1, v.len);
+    try expectEqual(589, v[0].paragraph);
+    try expectEqual(253, module.paragraphs[v[0].paragraph].words.len);
+    const p = module.paragraphs[v[0].paragraph];
+    const w = p.words[1];
+    try expectEqualStrings("ἀρχῇ", w.word(p.text));
+    try expectEqual(.noun, w.parsing.part_of_speech);
 }
 
 const std = @import("std");
@@ -662,6 +569,7 @@ const Reader = std.Io.Reader;
 const Writer = std.Io.Writer;
 
 const expectEqual = std.testing.expectEqual;
+const expectEqualStrings = std.testing.expectEqualStrings;
 const err = std.log.scoped(.modules).err;
 const info = std.log.scoped(.modules).info;
 const debug = std.log.scoped(.modules).debug;
@@ -669,3 +577,5 @@ const debug = std.log.scoped(.modules).debug;
 const praxis = @import("praxis");
 const Reference = praxis.Reference;
 const Parsing = praxis.Parsing;
+
+const Paragraph = @import("Paragraph.zig");
