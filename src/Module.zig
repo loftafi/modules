@@ -58,6 +58,8 @@ pub fn import(
 
     var token_count: usize = 0;
     var annotation_skip = false;
+    var previous_word: ?*Word = null;
+
     while (true) {
         if (token_count > max_token_guard) break;
         const t = nextToken(allocator, io, reader) catch |e| {
@@ -83,6 +85,7 @@ pub fn import(
                 text.clearRetainingCapacity();
                 verses = .empty;
                 words = .empty;
+                previous_word = null;
             },
             .verse => {
                 if (text.written().len > 0) try text.writer.writeByte(' ');
@@ -108,6 +111,7 @@ pub fn import(
                     .paragraph = @as(u32, @intCast(paragraphs.items.len)),
                     .index = text.written().len,
                 });
+                previous_word = null;
             },
             .word => {
                 // word token  text is a slice of a temporary buffer.
@@ -116,25 +120,34 @@ pub fn import(
                 if (text.written().len > 0) try text.writer.writeByte(' ');
                 const i = text.written().len;
                 try text.writer.writeAll(t.word.text);
-                try words.append(allocator, .{
+                const word = try words.addOne(allocator);
+                word.* = .{
                     .text_start = @as(u16, @intCast(i)),
                     .text_end = @as(u16, @intCast(i + t.word.text.len)),
                     .word_start = @as(u16, @intCast(i)),
                     .word_end = @as(u16, @intCast(i + t.word.text.len)),
                     .parsing = .default,
-                });
+                };
+                previous_word = word;
             },
             .strongs => {
                 //
             },
             .parsing => {
-                //
+                if (previous_word) |word| {
+                    word.parsing = t.parsing;
+                    err("add parsing {s} <- {f}", .{ word.word(text.written()), t.parsing });
+                } else {
+                    err("no word for parsing: {f}", .{t.parsing});
+                }
             },
             .variant_end => {
+                previous_word = null;
                 annotation_skip = false;
             },
             .variant_mark, .variant_alt => {
                 annotation_skip = true;
+                previous_word = null;
             },
             .eof => {
                 if (text.written().len > 0) {
@@ -530,6 +543,24 @@ test "load_save_binary" {
     defer module.deinit(gpa);
     try module.saveBinary(gpa, io, &folder);
 
+    {
+        try expectEqual(23, module.search(.{ .book = .matthew, .chapter = 2 }).len);
+        try expectEqual(0, module.search(.{ .book = .matthew, .chapter = 40 }).len);
+        try expectEqual(true, module.exists(.{ .book = .matthew, .chapter = 2 }));
+        try expectEqual(false, module.exists(.{ .book = .matthew, .chapter = 40 }));
+        const v = module.search(.{ .book = .john, .chapter = 1, .verse = 1 });
+        try expectEqual(1, v.len);
+        try expectEqual(589, v[0].paragraph);
+        try expectEqual(253, module.paragraphs[v[0].paragraph].words.len);
+        const p = module.paragraphs[v[0].paragraph];
+        const w = p.words[1];
+        try expectEqualStrings("ἀρχῇ", w.word(p.text));
+        try expectEqual(.noun, w.parsing.part_of_speech);
+
+        const last_paragraph = module.paragraphs[module.paragraphs.len - 1];
+        try expectEqualStrings("η", last_paragraph.words[0].word(last_paragraph.text));
+    }
+
     // Load the binary module
     const filename = try gpa.print("{t}.bin", .{module.module});
     defer gpa.free(filename);
@@ -546,18 +577,20 @@ test "load_save_binary" {
     try expectEqual(module.paragraphs.len, module2.paragraphs.len);
     try expectEqual(module.verses.len, module2.verses.len);
 
-    try expectEqual(23, module.search(.{ .book = .matthew, .chapter = 2 }).len);
-    try expectEqual(0, module.search(.{ .book = .matthew, .chapter = 40 }).len);
-    try expectEqual(true, module.exists(.{ .book = .matthew, .chapter = 2 }));
-    try expectEqual(false, module.exists(.{ .book = .matthew, .chapter = 40 }));
-    const v = module.search(.{ .book = .john, .chapter = 1, .verse = 1 });
-    try expectEqual(1, v.len);
-    try expectEqual(589, v[0].paragraph);
-    try expectEqual(253, module.paragraphs[v[0].paragraph].words.len);
-    const p = module.paragraphs[v[0].paragraph];
-    const w = p.words[1];
-    try expectEqualStrings("ἀρχῇ", w.word(p.text));
-    try expectEqual(.noun, w.parsing.part_of_speech);
+    {
+        try expectEqual(23, module2.search(.{ .book = .matthew, .chapter = 2 }).len);
+        try expectEqual(0, module2.search(.{ .book = .matthew, .chapter = 40 }).len);
+        try expectEqual(true, module2.exists(.{ .book = .matthew, .chapter = 2 }));
+        try expectEqual(false, module2.exists(.{ .book = .matthew, .chapter = 40 }));
+        const v = module2.search(.{ .book = .john, .chapter = 1, .verse = 1 });
+        try expectEqual(1, v.len);
+        try expectEqual(589, v[0].paragraph);
+        try expectEqual(253, module2.paragraphs[v[0].paragraph].words.len);
+        const p = module2.paragraphs[v[0].paragraph];
+        const w = p.words[1];
+        try expectEqualStrings("ἀρχῇ", w.word(p.text));
+        try expectEqual(.noun, w.parsing.part_of_speech);
+    }
 }
 
 const std = @import("std");

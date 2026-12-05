@@ -114,57 +114,65 @@ pub fn reader() type {
             switch (token) {
                 .verse => {
                     // Secondary parser should have the same verse marker for us
-                    const token2 = try self.parser_text.next();
-                    if (token2 == .paragraph) {
-                        self.carryover_token = token;
-                        if (self.verbose)
-                            debug("TXT({s}) holdback BP5({s})", .{
-                                @tagName(token2),
-                                @tagName(token),
+                    const lookahead = try self.parser_text.next();
+                    switch (lookahead) {
+                        .paragraph => {
+                            self.carryover_token = token;
+                            if (self.verbose)
+                                debug("send TXT({s}) before BP5({s})", .{
+                                    @tagName(lookahead),
+                                    @tagName(token),
+                                });
+                            return lookahead;
+                        },
+                        .verse => {
+                            if (self.verbose)
+                                debug("verse BP5({s} {any}) aligns TXT({any})", .{
+                                    @tagName(token),
+                                    token,
+                                    lookahead,
+                                });
+                            return lookahead;
+                        },
+                        else => {
+                            err("Verse marker misalignment. {s} BP5({any}) TXT({any})", .{
+                                @tagName(token.verse.book),
+                                token.verse,
+                                lookahead,
                             });
-                        return token2;
+                            @panic("Verse misalignment.");
+                        },
                     }
-                    if (token2 != .verse) {
-                        err("Verse marker misalignment. {s} BP5({any}) TXT({any})", .{
-                            @tagName(token.verse.book),
-                            token.verse,
-                            token2,
-                        });
-                        @panic("Verse misalignment.");
-                    }
-                    if (self.verbose)
-                        debug("BP5({s} {any}) aligns to TXT({any})", .{
-                            @tagName(token),
-                            token,
-                            token2,
-                        });
-                    return token2;
                 },
                 .word => {
                     // Secondary parser should have the same word for us, but
                     // it might be a paragraph.
-                    const token2 = try self.parser_text.next();
-                    if (token2 == .paragraph) {
-                        if (self.verbose)
-                            debug("BP5({s} {s}) holdback. TXT({s})", .{
-                                @tagName(token),
-                                token.word.word,
-                                @tagName(token2),
-                            });
-                        self.carryover_token = token;
-                        return token2;
+                    const lookahead = try self.parser_text.next();
+                    switch (lookahead) {
+                        .paragraph => {
+                            if (self.verbose)
+                                debug("holdback BP5({s} {s}) send TXT({s})", .{
+                                    @tagName(token),
+                                    token.word.word,
+                                    @tagName(lookahead),
+                                });
+                            self.carryover_token = token;
+                            return lookahead;
+                        },
+                        .word => {
+                            if (self.verbose)
+                                debug("BP5({s} {s}) aligns to TXT({s} {s})", .{
+                                    @tagName(token),
+                                    token.word.word,
+                                    @tagName(lookahead),
+                                    lookahead.word.word,
+                                });
+                            return lookahead;
+                        },
+                        else => {
+                            @panic("Expected word in TXT file");
+                        },
                     }
-                    if (self.verbose)
-                        debug("BP5({s} {s}) aligns to TXT({s} {s})", .{
-                            @tagName(token),
-                            token.word.word,
-                            @tagName(token2),
-                            token2.word.word,
-                        });
-                    if (token2 != .word) {
-                        @panic("Expected word in TXT file");
-                    }
-                    return token2;
                 },
                 .variant_alt, .variant_end, .variant_mark => {
                     // Should not be sent
@@ -665,6 +673,65 @@ test "basic" {
     try expectEqualStrings("ὄναρ", v.word.word);
 }
 
+test "paragraph handling" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+
+    var parsing_data = "02.01 ? teknia 5040 {N-VPN} mou 1473 {P-1GS}".*;
+    var text_data = "02:01 TE)/KNIA MOU".*;
+
+    // The base parsing parser returns the paragraph in raw underlying order.
+    var p = Parser.init(&parsing_data, .mark);
+    var v = try ev(.verse, try p.next());
+    try expectEqual(2, v.verse.chapter);
+    try expectEqual(1, v.verse.verse);
+    v = try ev(.paragraph, try p.next());
+    v = try ev(.word, try p.next());
+    try expectEqualStrings("τεκνια", v.word.word);
+    _ = try ev(.strongs, try p.next());
+    const p1 = try p.next();
+    _ = try ev(.parsing, p1);
+    try expectEqual(.noun, p1.parsing.part_of_speech);
+    try expectEqual(.neuter, p1.parsing.gender);
+    v = try ev(.word, try p.next());
+    try expectEqualStrings("μου", v.word.word);
+    _ = try ev(.strongs, try p.next());
+    _ = try ev(.parsing, try p.next());
+    v = try ev(.eof, try p.next());
+
+    // Base text parser has no paragraph mark.
+    var p2 = Parser.init(&text_data, .mark);
+    v = try ev(.verse, try p2.next());
+    try expectEqual(2, v.verse.chapter);
+    try expectEqual(1, v.verse.verse);
+    v = try ev(.word, try p2.next());
+    try expectEqualStrings("τἔκνια", v.word.word);
+    v = try ev(.word, try p2.next());
+    try expectEqualStrings("μου", v.word.word);
+    v = try ev(.eof, try p2.next());
+
+    var i: reader() = undefined;
+    const parser_parsed = Parser.init(&parsing_data, .mark);
+    const parser_text = Parser.init(&text_data, .mark);
+    i = .{
+        .original = &parsing_data,
+        .data = &parsing_data,
+        .parser_parsed = parser_parsed,
+        .data2 = &text_data,
+        .parser_text = parser_text,
+        .files_index = 0,
+        .carryover_token = .unknown,
+        .verbose = true,
+    };
+    var token = try i.next(gpa, io);
+    try expectEqual(.paragraph, std.meta.activeTag(token));
+
+    token = try i.next(gpa, io);
+    try expectEqual(.verse, std.meta.activeTag(token));
+    try expectEqual(2, v.verse.chapter);
+    try expectEqual(1, v.verse.verse);
+}
+
 test "test_parse_byzantine_files" {
     const allocator = std.testing.allocator;
     const io = std.testing.io;
@@ -700,7 +767,7 @@ test "test_parse_byzantine_files" {
             err("invalid token = '{s}' in book {s} char={d}", .{
                 token.invalid_token,
                 @tagName(ref.book),
-                p.data.ptr - p.original.ptr,
+                p.parser_parsed.data.ptr - p.parser_parsed.original.ptr,
             });
             try std.testing.expect(false);
             break;
