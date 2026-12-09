@@ -117,15 +117,38 @@ pub fn import(
                 // word token  text is a slice of a temporary buffer.
                 // append word bytes to paragraph along with `Word`
                 // index/slice pointers to the word.
+                if (previous_word) |word| {
+                    if (word.parsing == Parsing.default) {
+                        std.log.err("Previous word missing parsing: {s} ___ {s}", .{
+                            word.text(text.written()),
+                            t.word.text,
+                        });
+                    }
+                }
+
                 if (text.written().len > 0) try text.writer.writeByte(' ');
                 const i = text.written().len;
                 try text.writer.writeAll(t.word.text);
+
+                if (t.word.text.len > std.math.maxInt(u16)) {
+                    err("Invalid word length: {d}", .{t.word.text.len});
+                }
+                if (t.word.word.len > std.math.maxInt(u16)) {
+                    err("Invalid word length: {d}", .{t.word.word.len});
+                }
+                if (t.word.word.len > t.word.text.len) {
+                    err("Invalid word length: {d} > {d}", .{t.word.word.len, t.word.text.len});
+                }
                 const word = try words.addOne(allocator);
+                const text_start: u16 = @as(u16, @intCast(i));
+                const text_end: u16 = text_start + @as(u16, @intCast(t.word.text.len));
+                const word_start: u16 = text_start + @as(u16, @intCast(t.word.word.ptr - t.word.text.ptr));
+                const word_end: u16 = word_start + @as(u16, @intCast(t.word.word.len));
                 word.* = .{
-                    .text_start = @as(u16, @intCast(i)),
-                    .text_end = @as(u16, @intCast(i + t.word.text.len)),
-                    .word_start = @as(u16, @intCast(i)),
-                    .word_end = @as(u16, @intCast(i + t.word.text.len)),
+                    .text_start = text_start,
+                    .text_end = text_end,
+                    .word_start = word_start,
+                    .word_end = word_end,
                     .parsing = .default,
                 };
                 previous_word = word;

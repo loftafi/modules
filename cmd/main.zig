@@ -9,6 +9,7 @@ pub fn main(init: std.process.Init) !void {
     var nestle_out: ?[]const u8 = null;
     var query_module: ?[]const u8 = null;
     var query_string: ?[]const u8 = null;
+    var list: bool = false;
 
     var args = init.minimal.args.iterate();
     _ = args.skip();
@@ -62,6 +63,14 @@ pub fn main(init: std.process.Init) !void {
                 help();
                 return;
             };
+            continue;
+        }
+        if (std.mem.eql(u8, "list", arg)) {
+            query_string = args.next() orelse {
+                help();
+                return;
+            };
+            list = true;
             continue;
         }
 
@@ -148,9 +157,15 @@ pub fn main(init: std.process.Init) !void {
                     }
                     if (v < p.verses.len and p.verses[v].index + 1 == word.text_start) {
                         print("[{d}] ", .{p.verses[v].reference.verse});
+                        if (list) {
+                            print("\n", .{});
+                        }
                         v += 1;
                     }
                     print("{s} ", .{word.text(p.text)});
+                    if (list) {
+                        print("{f}\n", .{word.parsing});
+                    }
                 }
                 //std.log.info("{s}", .{module.paragraphs[verse.paragraph].text});
             }

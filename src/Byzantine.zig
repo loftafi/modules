@@ -10,9 +10,9 @@ const files = [_][]const u8{
 pub fn reader() type {
     return struct {
         const Self = @This();
-        parser_parsed: Parser,
+        parser_parsed: ByzParser,
         data: []u8,
-        parser_text: Parser,
+        parser_text: ByzParser,
         data2: []u8,
         files_index: usize = 0,
         carryover_token: Token = .unknown,
@@ -31,12 +31,12 @@ pub fn reader() type {
             var filename = try bufPrint(&buf, "{s}.BP5", .{files[0]});
             const data = try load_file_bytes(allocator, io, dir, filename);
             errdefer allocator.free(data);
-            const parser_parsed = Parser.init(data, book);
+            const parser_parsed = ByzParser.init(data, book);
 
             filename = try bufPrint(&buf, "{s}.TXT", .{files[0]});
             const data2 = try load_file_bytes(allocator, io, dir, filename);
             errdefer allocator.free(data2);
-            const parser_text = Parser.init(data2, book);
+            const parser_text = ByzParser.init(data2, book);
 
             if (verbose)
                 debug("reading book {s}", .{@tagName(book)});
@@ -92,7 +92,7 @@ pub fn reader() type {
                 allocator.free(self.data);
                 self.data = try load_file_bytes(allocator, io, dir, filename);
                 errdefer allocator.free(self.data);
-                self.parser_parsed = Parser.init(self.data, book);
+                self.parser_parsed = ByzParser.init(self.data, book);
 
                 filename = try bufPrint(&buf, "{s}.TXT", .{
                     files[self.files_index],
@@ -100,7 +100,7 @@ pub fn reader() type {
                 allocator.free(self.data2);
                 self.data2 = try load_file_bytes(allocator, io, dir, filename);
                 errdefer allocator.free(self.data2);
-                self.parser_text = Parser.init(self.data2, book);
+                self.parser_text = ByzParser.init(self.data2, book);
 
                 debug("reading book {s}", .{@tagName(book)});
 
@@ -200,7 +200,7 @@ pub fn reader() type {
     };
 }
 
-const Parser = struct {
+const ByzParser = struct {
     /// This is a pointer to the data buffer that is advanced as we read.
     data: []const u8 = "",
 
@@ -217,7 +217,7 @@ const Parser = struct {
 
     /// Reads token from the input data byte array. The array may
     /// be destructively modified in the process of reading it.
-    pub fn init(data: []const u8, book: praxis.Book) Parser {
+    pub fn init(data: []const u8, book: praxis.Book) ByzParser {
         return .{
             .data = data,
             .original = data,
@@ -233,7 +233,7 @@ const Parser = struct {
         };
     }
 
-    pub fn next(self: *Parser) Parsing.Error!Token {
+    pub fn next(self: *ByzParser) Parsing.Error!Token {
         const lines = self.skip_space();
         if (lines > 1) {
             return .{ .paragraph = {} };
@@ -395,7 +395,7 @@ const Parser = struct {
     /// Pass over whitespace and comments. Return the number of lines skipped.
     /// two consecutive line endings might be considered a paragraph in some
     /// data files.
-    fn skip_space(self: *Parser) usize {
+    fn skip_space(self: *ByzParser) usize {
         var cr: usize = 0;
         var lf: usize = 0;
         while (self.data.len > 0) {
@@ -425,12 +425,12 @@ const Parser = struct {
         return @max(cr, lf);
     }
 
-    inline fn advance(self: *Parser) void {
+    inline fn advance(self: *ByzParser) void {
         self.data.len -= 1;
         self.data.ptr += 1;
     }
 
-    pub fn debug_slice(self: *Parser) []const u8 {
+    pub fn debug_slice(self: *ByzParser) []const u8 {
         if (self.data.len == 0) return "";
         const show = @min(20, self.data.len);
         return self.data[0..show];
@@ -486,18 +486,18 @@ fn is_paragraph_tag(c: u8) bool {
 }
 
 test "basic" {
-    var p = Parser.init(&"   22".*, .mark);
+    var p = ByzParser.init(&"   22".*, .mark);
     _ = try ev(.strongs, try p.next());
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"2  3".*, .mark);
+    p = ByzParser.init(&"2  3".*, .mark);
     var v = try ev(.strongs, try p.next());
     try expectEqual(2, v.strongs[0]);
     v = try ev(.strongs, try p.next());
     try expectEqual(3, v.strongs[0]);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"22 2:3 0".*, .mark);
+    p = ByzParser.init(&"22 2:3 0".*, .mark);
     v = try ev(.strongs, try p.next());
     try expectEqual(22, v.strongs[0]);
     v = try ev(.verse, try p.next());
@@ -507,14 +507,14 @@ test "basic" {
     try expectEqual(0, v.strongs[0]);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&" 2:2 \t \r\n 2:3 0 \n ".*, .mark);
+    p = ByzParser.init(&" 2:2 \t \r\n 2:3 0 \n ".*, .mark);
     _ = try ev(.verse, try p.next());
     _ = try ev(.verse, try p.next());
     v = try ev(.strongs, try p.next());
     try expectEqual(0, v.strongs[0]);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&" 2:2 \t \r\n  \n 2:3 0 \n ".*, .mark);
+    p = ByzParser.init(&" 2:2 \t \r\n  \n 2:3 0 \n ".*, .mark);
     _ = try ev(.verse, try p.next());
     _ = try ev(.paragraph, try p.next());
     _ = try ev(.verse, try p.next());
@@ -522,20 +522,20 @@ test "basic" {
     try expectEqual(0, v.strongs[0]);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&" 2:2,   ".*, .mark);
+    p = ByzParser.init(&" 2:2,   ".*, .mark);
     _ = try ev(.invalid_token, try p.next());
 
-    p = Parser.init(&" 22,   ".*, .mark);
+    p = ByzParser.init(&" 22,   ".*, .mark);
     _ = try ev(.invalid_token, try p.next());
 
-    p = Parser.init(&" 2: ".*, .mark);
+    p = ByzParser.init(&" 2: ".*, .mark);
     _ = try ev(.invalid_token, try p.next());
 
-    p = Parser.init(&"99 2: ".*, .mark);
+    p = ByzParser.init(&"99 2: ".*, .mark);
     _ = try ev(.strongs, try p.next());
     _ = try ev(.invalid_token, try p.next());
 
-    p = Parser.init(&"3:8 o logos 9 ".*, .mark);
+    p = ByzParser.init(&"3:8 o logos 9 ".*, .mark);
     _ = try ev(.verse, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("ο", v.word.word);
@@ -545,7 +545,7 @@ test "basic" {
     try expectEqual(9, v.strongs[0]);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"3:8 o {N-NSM}".*, .mark);
+    p = ByzParser.init(&"3:8 o {N-NSM}".*, .mark);
     _ = try ev(.verse, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("ο", v.word.word);
@@ -553,7 +553,7 @@ test "basic" {
     try expectEqual(try parse_tag("N-NSM"), v.parsing);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"3:8 o {N-NSM} a".*, .mark);
+    p = ByzParser.init(&"3:8 o {N-NSM} a".*, .mark);
     _ = try ev(.verse, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("ο", v.word.text);
@@ -563,13 +563,13 @@ test "basic" {
     try expectEqualStrings("α", v.word.word);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"3:8 o {N-NSM".*, .mark);
+    p = ByzParser.init(&"3:8 o {N-NSM".*, .mark);
     _ = try ev(.verse, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("ο", v.word.word);
     _ = try ev(.invalid_token, try p.next());
 
-    p = Parser.init(&"3:8 o | logos | logon | hn.".*, .mark);
+    p = ByzParser.init(&"3:8 o | logos | logon | hn.".*, .mark);
     _ = try ev(.verse, try p.next());
     _ = try ev(.word, try p.next());
     _ = try ev(.variant_mark, try p.next());
@@ -582,7 +582,7 @@ test "basic" {
     try expectEqualStrings("ην.", v.word.text);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&
+    p = ByzParser.init(&
         \\1:1 {p} o 3739 {R-NSN} hn 1510 5707 {V-IAI-3S} ap 575 {PREP} archv 746
         \\{N-GSF} o 3739 {R-ASN} akhkoamen 191 5754 {V-2RAI-1P-ATT}
     .*, .mark);
@@ -592,7 +592,7 @@ test "basic" {
     _ = try ev(.strongs, try p.next());
 
     // Skip N and B annotations
-    p = Parser.init(&"BASILEU/EI E)PI\\ {N E)PI\\ > - } TH=S".*, .mark);
+    p = ByzParser.init(&"BASILEU/EI E)PI\\ {N E)PI\\ > - } TH=S".*, .mark);
     v = try ev(.word, try p.next());
     try expectEqualStrings("βασιλεύει", v.word.word);
     //try expectEqualStrings("BASILEU/EI", v.word.word);
@@ -604,7 +604,7 @@ test "basic" {
     try expectEqualStrings("τῆς", v.word.word);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"12:23 *OU(=TOS HN E)N A)RXH=| O\\S O\\N QEO/N. ? ".*, .mark);
+    p = ByzParser.init(&"12:23 *OU(=TOS HN E)N A)RXH=| O\\S O\\N QEO/N. ? ".*, .mark);
     v = try ev(.verse, try p.next());
     _ = try expectEqual(12, v.verse.chapter);
     _ = try expectEqual(23, v.verse.verse);
@@ -619,7 +619,7 @@ test "basic" {
     _ = try ev(.eof, try p.next());
 
     // Skip N and B annotations
-    p = Parser.init(&
+    p = ByzParser.init(&
         \\02.01 teknia 5040 {N-VPN} mou 1473 {P-1GS} tauta 3778 {D-APN} 
         \\grafw 1125 {V-PAI-1S} umin 4771 {P-2DP} ina 2443 {CONJ}
     .*, .mark);
@@ -652,14 +652,14 @@ test "basic" {
     v = try ev(.parsing, try p.next());
     try expectEqual(try parse_tag("P-2DP"), v.parsing);
 
-    p = Parser.init(&"A)NQRW/PWN,".*, .mark);
+    p = ByzParser.init(&"A)NQRW/PWN,".*, .mark);
     v = try ev(.word, try p.next());
     try expectEqualStrings("ἀνθρώπων", v.word.word);
     try expectEqualStrings("ἀνθρώπων,", v.word.text);
     try expectEqualStrings(",", punctuation(v.word).?);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"O A)NQRW/PWN, ".*, .mark);
+    p = ByzParser.init(&"O A)NQRW/PWN, ".*, .mark);
     v = try ev(.word, try p.next());
     try expectEqual(null, punctuation(v.word));
     v = try ev(.word, try p.next());
@@ -668,7 +668,7 @@ test "basic" {
     try expectEqualStrings(",", punctuation(v.word).?);
     _ = try ev(.eof, try p.next());
 
-    p = Parser.init(&"KAT' O)/NAR E)FA/NH AU)TW=|,".*, .mark);
+    p = ByzParser.init(&"KAT' O)/NAR E)FA/NH AU)TW=|,".*, .mark);
     v = try ev(.word, try p.next());
     try expectEqualStrings("κατ᾽", v.word.word);
     v = try ev(.word, try p.next());
@@ -679,11 +679,11 @@ test "paragraph handling" {
     const gpa = std.testing.allocator;
     const io = std.testing.io;
 
-    var parsing_data = "02.01 teknia 5040 {N-VPN} mou 1473 {P-1GS}".*;
-    var text_data = "02:01 ? TE)/KNIA MOU".*;
+    var parsing_data = "02.01 teknia, 5040 {N-VPN} mou 1473 {P-1GS}".*;
+    var text_data = "02:01 ? TE)/KNIA, MOU".*;
 
     // The base parsing parser returns the paragraph in raw underlying order.
-    var p = Parser.init(&parsing_data, .mark);
+    var p = ByzParser.init(&parsing_data, .mark);
     var v = try ev(.verse, try p.next());
     try expectEqual(2, v.verse.chapter);
     try expectEqual(1, v.verse.verse);
@@ -701,7 +701,7 @@ test "paragraph handling" {
     v = try ev(.eof, try p.next());
 
     // Base text parser has no paragraph mark.
-    var p2 = Parser.init(&text_data, .mark);
+    var p2 = ByzParser.init(&text_data, .mark);
     v = try ev(.verse, try p2.next());
     try expectEqual(2, v.verse.chapter);
     try expectEqual(1, v.verse.verse);
@@ -714,9 +714,9 @@ test "paragraph handling" {
     var i: reader() = undefined;
     i = .{
         .data = &parsing_data,
-        .parser_parsed = Parser.init(&parsing_data, .mark),
+        .parser_parsed = ByzParser.init(&parsing_data, .mark),
         .data2 = &text_data,
-        .parser_text = Parser.init(&text_data, .mark),
+        .parser_text = ByzParser.init(&text_data, .mark),
         .files_index = 0,
         .carryover_token = .unknown,
         .verbose = true,
@@ -736,6 +736,7 @@ test "paragraph handling" {
     token = try i.next(gpa, io);
     try expectEqual(.word, std.meta.activeTag(token));
     try expectEqualStrings("τἔκνια", token.word.word);
+    try expectEqualStrings("τἔκνια,", token.word.text);
 
     // Expecting the strongs for this first word
     token = try i.next(gpa, io);
