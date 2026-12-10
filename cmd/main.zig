@@ -9,6 +9,7 @@ pub fn main(init: std.process.Init) !void {
     var nestle_out: ?[]const u8 = null;
     var query_module: ?[]const u8 = null;
     var query_string: ?[]const u8 = null;
+    var word_query: ?[]const u8 = null;
     var list: bool = false;
 
     var args = init.minimal.args.iterate();
@@ -60,6 +61,13 @@ pub fn main(init: std.process.Init) !void {
         }
         if (std.mem.eql(u8, "search", arg)) {
             query_string = args.next() orelse {
+                help();
+                return;
+            };
+            continue;
+        }
+        if (std.mem.eql(u8, "lookup", arg)) {
+            word_query = args.next() orelse {
                 help();
                 return;
             };
@@ -175,6 +183,41 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
+    if (word_query) |q| {
+        const result = dictionary.by_form.lookup(q) catch |e| {
+            print("Error looking up {q}. {t}\n", .{ q, e });
+            return;
+        };
+        const items = result orelse {
+            print("No match for {q}.\n", .{q});
+            return;
+        };
+
+        print("Exact accented matches: {q}.\n", .{q});
+        for (items.exact_accented.items, 1..) |item, i| {
+            print("    {d}. {s}   {f}\n", .{ i, item.word, item.parsing });
+        }
+        if (items.exact_accented.items.len == 0) {
+            print("    - No accented match for {q}.\n", .{q});
+        }
+
+        print("Unaccented matches: {q}.\n", .{q});
+        for (items.exact_unaccented.items, 1..) |item, i| {
+            print("    {d}. {s}   {f}\n", .{ i, item.word, item.parsing });
+        }
+        if (items.exact_unaccented.items.len == 0) {
+            print("    - No unaccented match.\n", .{});
+        }
+
+        print("Partial matches: {q}.\n", .{q});
+        for (items.partial_match.items, 1..) |item, i| {
+            print("    {d}. {s}   {f}\n", .{ i, item.word, item.parsing });
+        }
+        if (items.partial_match.items.len == 0) {
+            print("    - No partial match.\n", .{});
+        }
+    }
+
     if (output_dictionary) |out|
         try dictionary.saveBinaryFile(arena.allocator(), io, .cwd(), out, mode);
 }
@@ -184,6 +227,8 @@ fn help() void {
     print("  modules -i [intput_dictionary] -o [output_dictinary] --all_vocab --gnt_vocab [-byz outdir] [-nestle outdir]\n", .{});
     print("\n", .{});
     print("  modules -i generated/dictionary.bin -m generated/byzantine.bin search \"john 1\"\n", .{});
+    print("  modules -i generated/dictionary.bin -m generated/byzantine.bin list \"john 1\"\n", .{});
+    print("  modules -i generated/dictionary.bin lookup \"λόγος\"\n", .{});
     print("  modules -i resources/dictionary/dictionary.txt -o generated/dictionary.bin\n", .{});
     print("  modules -i resources/dictionary/dictionary.txt -byz generated \n", .{});
     print("\n", .{});
