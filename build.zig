@@ -8,20 +8,29 @@ pub fn build(b: *std.Build) void {
     const praxis = b.dependency("praxis", .{ .target = target, .optimize = optimize });
     const praxis_module = praxis.module("praxis");
 
+    const resources = b.dependency("resources", .{ .target = target, .optimize = optimize });
+    const zg = resources.builder.dependency("zg", .{ .target = target, .optimize = optimize });
+    const zg_module = zg.module("Normalize");
+
     const modules = b.addModule("modules", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = &.{
+            .{ .name = "praxis", .module = praxis_module },
+            .{ .name = "Normalize", .module = zg_module },
+        },
     });
-    modules.addImport("praxis", praxis_module);
 
     const cmd = b.createModule(.{
         .root_source_file = b.path("cmd/main.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = &.{
+            .{ .name = "praxis", .module = praxis_module },
+            .{ .name = "modules", .module = modules },
+        },
     });
-    cmd.addImport("praxis", praxis_module);
-    cmd.addImport("modules", modules);
 
     const exe = b.addExecutable(.{
         .name = "modules",

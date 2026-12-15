@@ -4,9 +4,9 @@ const folder = "resources/nestle1904";
 pub fn reader() type {
     return struct {
         const Self = @This();
-        data: []u8 = "",
+        data: []u8,
         parser: NestleParser,
-        verbose: bool = false,
+        verbose: bool,
 
         pub fn init(
             allocator: Allocator,
@@ -15,15 +15,20 @@ pub fn reader() type {
         ) (std.mem.PrintError || Dir.OpenError || Dir.ReadFileAllocError)!Self {
             const dir = try Dir.cwd().openDir(io, folder, .{});
             const data = try load_file_bytes(allocator, io, dir, filename);
+            defer allocator.free(data);
+            const data_nfc = try Normalize.nfc(allocator, data);
+            defer data_nfc.deinit(allocator);
+            const buffer = try allocator.dupe(u8, data_nfc.slice);
             return .{
-                .data = data,
-                .parser = NestleParser.init(modules.remove_bom(data)),
+                .data = buffer,
+                .parser = NestleParser.init(modules.remove_bom(buffer)),
                 .verbose = verbose,
             };
         }
 
         pub fn deinit(self: *Self, allocator: Allocator) void {
             allocator.free(self.data);
+            self.* = undefined;
         }
 
         pub fn next(self: *Self, _: Allocator, _: std.Io) Parsing.Error!Token {
@@ -209,6 +214,7 @@ const NestleParser = struct {
                 while (self.data.len > 0 and !is_eol(self.data[0])) {
                     self.advance();
                 }
+                if (self.data.len == 0) continue;
                 if (self.data[0] == '\n' and (self.data.len > 1 and self.data[1] == '\r')) {
                     self.advance();
                     self.advance();
@@ -409,6 +415,9 @@ const Parsing = praxis.Parsing;
 const modules = @import("Module.zig");
 const Token = modules.Token;
 const load_file_bytes = modules.load_file_bytes;
+
+
+const Normalize = @import("Normalize");
 
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
