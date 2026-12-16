@@ -32,6 +32,26 @@ pub fn deinit(self: *Module, gpa: Allocator) void {
     self.* = undefined;
 }
 
+pub fn books(self: *const Module) struct {
+    i: usize,
+    module: *const Module,
+    pub fn next(iter: *@This()) ?praxis.Book {
+        if (iter.i >= iter.module.verses.len) return null;
+        if(iter.i == 0) {
+            iter.i += 1;
+            return iter.module.verses[0].reference.book;
+        }
+        const current_book = iter.module.verses[iter.i].reference.book;
+        while (iter.i < iter.module.verses.len) : (iter.i += 1) {
+            if (current_book != iter.module.verses[iter.i].reference.book)
+                return iter.module.verses[iter.i].reference.book;
+        }
+        return null;
+    }
+} {
+    return .{ .i = 0, .module = self };
+}
+
 /// Fill the contents of this module using a custom `reader` that
 /// understands the data format of that content source.
 pub fn import(
@@ -137,7 +157,7 @@ pub fn import(
                     err("Invalid word length: {d}", .{t.word.word.len});
                 }
                 if (t.word.word.len > t.word.text.len) {
-                    err("Invalid word length: {d} > {d}", .{t.word.word.len, t.word.text.len});
+                    err("Invalid word length: {d} > {d}", .{ t.word.word.len, t.word.text.len });
                 }
                 const word = try words.addOne(allocator);
                 const text_start: u16 = @as(u16, @intCast(i));
