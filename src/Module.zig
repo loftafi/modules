@@ -32,6 +32,8 @@ pub fn deinit(self: *Module, gpa: Allocator) void {
     self.* = undefined;
 }
 
+/// Return a book iterator that returns each book in the module in
+/// the sequence contained in the module.
 pub fn books(self: *const Module) struct {
     i: usize,
     module: *const Module,
@@ -52,6 +54,8 @@ pub fn books(self: *const Module) struct {
     return .{ .i = 0, .module = self };
 }
 
+/// Return a chapter iterator that returns each known chapter in
+/// a book, in the sequence contained in the book.
 pub fn chapters(self: *const Module, book: Book) struct {
     i: usize,
     chapter: u16,
@@ -60,10 +64,11 @@ pub fn chapters(self: *const Module, book: Book) struct {
     pub fn next(iter: *@This()) ?u16 {
         if (iter.i >= iter.module.verses.len) return null;
         if (iter.module.verses[iter.i].reference.book != iter.book) return null;
-        while (iter.module.verses[iter.i].reference.chapter == iter.chapter) : (iter.i += 1) {
-            if (iter.i >= iter.module.verses.len) return null;
+        while (iter.i < iter.module.verses.len) : (iter.i += 1) {
+            if (iter.module.verses[iter.i].reference.chapter != iter.chapter) break;
             if (iter.book != iter.module.verses[iter.i].reference.book) return null;
         }
+        if (iter.i >= iter.module.verses.len) return null;
         if (iter.book != iter.module.verses[iter.i].reference.book) return null;
         iter.chapter = iter.module.verses[iter.i].reference.chapter;
         return iter.chapter;
