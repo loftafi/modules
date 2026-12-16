@@ -35,9 +35,9 @@ pub fn deinit(self: *Module, gpa: Allocator) void {
 pub fn books(self: *const Module) struct {
     i: usize,
     module: *const Module,
-    pub fn next(iter: *@This()) ?praxis.Book {
+    pub fn next(iter: *@This()) ?Book {
         if (iter.i >= iter.module.verses.len) return null;
-        if(iter.i == 0) {
+        if (iter.i == 0) {
             iter.i += 1;
             return iter.module.verses[0].reference.book;
         }
@@ -50,6 +50,30 @@ pub fn books(self: *const Module) struct {
     }
 } {
     return .{ .i = 0, .module = self };
+}
+
+pub fn chapters(self: *const Module, book: Book) struct {
+    i: usize,
+    chapter: u16,
+    module: *const Module,
+    book: Book,
+    pub fn next(iter: *@This()) ?u16 {
+        if (iter.i >= iter.module.verses.len) return null;
+        if (iter.module.verses[iter.i].reference.book != iter.book) return null;
+        while (iter.module.verses[iter.i].reference.chapter == iter.chapter) : (iter.i += 1) {
+            if (iter.i >= iter.module.verses.len) return null;
+            if (iter.book != iter.module.verses[iter.i].reference.book) return null;
+        }
+        if (iter.book != iter.module.verses[iter.i].reference.book) return null;
+        iter.chapter = iter.module.verses[iter.i].reference.chapter;
+        return iter.chapter;
+    }
+} {
+    var i: usize = 0;
+    while (i < self.verses.len) : (i += 1) {
+        if (self.verses[i].reference.book == book) break;
+    }
+    return .{ .i = i, .chapter = 0, .book = book, .module = self };
 }
 
 /// Fill the contents of this module using a custom `reader` that
@@ -656,5 +680,6 @@ const debug = std.log.scoped(.modules).debug;
 const praxis = @import("praxis");
 const Reference = praxis.Reference;
 const Parsing = praxis.Parsing;
+const Book = praxis.Book;
 
 const Paragraph = @import("Paragraph.zig");
