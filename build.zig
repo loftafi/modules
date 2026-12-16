@@ -5,12 +5,12 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const test_filters = b.option([]const []const u8, "test-filter", "Skip tests that do not match any filter") orelse &[0][]const u8{};
 
-    const praxis = b.dependency("praxis", .{ .target = target, .optimize = optimize });
-    const praxis_module = praxis.module("praxis");
-
     const resources = b.dependency("resources", .{ .target = target, .optimize = optimize });
     const zg = resources.builder.dependency("zg", .{ .target = target, .optimize = optimize });
     const zg_module = zg.module("Normalize");
+
+    const praxis = resources.builder.dependency("praxis", .{ .target = target, .optimize = optimize });
+    const praxis_module = praxis.module("praxis");
 
     const modules = b.addModule("modules", .{
         .root_source_file = b.path("src/root.zig"),

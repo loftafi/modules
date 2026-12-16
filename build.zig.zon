@@ -1,16 +1,12 @@
 .{
     .name = .modules,
-    .version = "0.6.1",
+    .version = "0.6.2",
     .fingerprint = 0x2eb743d7876c4857,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        .praxis = .{
-            .url = "git+https://github.com/loftafi/praxis?ref=0.23.2#8e3feeed22d974811f4395648a16206f47759e9f",
-            .hash = "praxis-0.23.2-FPf2Nd6BCAC1aV8KJloBRqyt2H8h_Kz06IyquYaenCTt",
-        },
         .resources = .{
-            .url = "git+https://github.com/loftafi/resources?ref=4.3.2#c5dc179242e1db224109283ce2593e07ebcb529c",
-            .hash = "resources-4.3.2-J0GwIxGjzABxg28Dt3gt7OdOrZQZHfw1H_dB6IHTLbN9",
+            .url = "git+https://github.com/loftafi/resources?ref=5.0.3#a7574afc0249b72e687d052e7564820d31803a17",
+            .hash = "resources-5.0.3-J0GwI728zAAWvojGKYaBkMO1MO1rl0kKwfDMWrum0rMZ",
         },
     },
     .paths = .{
