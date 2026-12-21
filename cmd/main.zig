@@ -7,6 +7,7 @@ pub fn main(init: std.process.Init) !void {
     var mode: Dictionary.SaveMode = .all_words;
     var byzantine_out: ?[]const u8 = null;
     var nestle_out: ?[]const u8 = null;
+    var bsb_out: ?[]const u8 = null;
     var query_module: ?[]const u8 = null;
     var query_string: ?[]const u8 = null;
     var word_query: ?[]const u8 = null;
@@ -47,6 +48,13 @@ pub fn main(init: std.process.Init) !void {
         }
         if (std.mem.eql(u8, "-m", arg)) {
             query_module = args.next() orelse {
+                help();
+                return;
+            };
+            continue;
+        }
+        if (std.mem.eql(u8, "-bsb", arg)) {
+            bsb_out = args.next() orelse {
                 help();
                 return;
             };
@@ -107,6 +115,17 @@ pub fn main(init: std.process.Init) !void {
     var dictionary = try Dictionary.create(arena.allocator());
     defer dictionary.destroy();
     try dictionary.loadFile(gpa, io, input_dictionary.?);
+
+    if (bsb_out) |folder| {
+        var output_dir = try std.Io.Dir.cwd().openDir(io, folder, .{});
+        defer output_dir.close(io);
+        var reader = try BSB.reader().init(gpa, io, true);
+        defer reader.deinit(gpa);
+        var module = try Module.import(gpa, io, &reader);
+        defer module.deinit(gpa);
+        try module.saveText(gpa, io, &output_dir);
+        try module.saveBinary(gpa, io, &output_dir);
+    }
 
     if (byzantine_out) |folder| {
         var output_dir = try std.Io.Dir.cwd().openDir(io, folder, .{});
@@ -224,7 +243,7 @@ pub fn main(init: std.process.Init) !void {
 
 fn help() void {
     print("Specify a valid command:\n", .{});
-    print("  modules -i [intput_dictionary] -o [output_dictinary] --all_vocab --gnt_vocab [-byz outdir] [-nestle outdir]\n", .{});
+    print("  modules -i [intput_dictionary] -o [output_dictinary] --all_vocab --gnt_vocab [-bsb outdir] [-byz outdir] [-nestle outdir]\n", .{});
     print("\n", .{});
     print("  modules -i generated/dictionary.bin -m generated/byzantine.bin search \"john 1\"\n", .{});
     print("  modules -i generated/dictionary.bin -m generated/byzantine.bin list \"john 1\"\n", .{});
@@ -245,3 +264,4 @@ const modules = @import("modules");
 const Module = modules.Module;
 const Byzantine = modules.Byzantine;
 const Nestle = modules.Nestle;
+const BSB = modules.BSB;

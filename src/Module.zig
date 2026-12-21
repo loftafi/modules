@@ -95,6 +95,7 @@ pub fn import(
     var paragraphs: ArrayList(Paragraph) = .empty;
     var all_verses: ArrayList(Verse) = .empty;
     defer paragraphs.deinit(allocator);
+    defer for (paragraphs.items) |*paragraph| paragraph.deinit(allocator);
     defer all_verses.deinit(allocator);
 
     // For each paragraph, build a list of text, verses, and words.
@@ -127,9 +128,9 @@ pub fn import(
             .paragraph => {
                 if (text.written().len == 0) continue;
                 try paragraphs.append(allocator, .{
-                    .text = try allocator.dupe(u8, text.written()),
-                    .verses = try verses.toOwnedSlice(allocator),
-                    .words = try words.toOwnedSlice(allocator),
+                    .text = if (text.written().len == 0) "" else try allocator.dupe(u8, text.written()),
+                    .verses = if (verses.items.len == 0) &.{} else try verses.toOwnedSlice(allocator),
+                    .words = if (words.items.len == 0) &.{} else try words.toOwnedSlice(allocator),
                 });
                 text.clearRetainingCapacity();
                 verses = .empty;
@@ -167,7 +168,7 @@ pub fn import(
                 // append word bytes to paragraph along with `Word`
                 // index/slice pointers to the word.
                 if (previous_word) |word| {
-                    if (word.parsing == Parsing.default) {
+                    if (word.parsing == Parsing.default and module != .bsb) {
                         std.log.err("Previous word missing parsing: {s} ___ {s}", .{
                             word.text(text.written()),
                             t.word.text,
@@ -224,9 +225,9 @@ pub fn import(
             .eof => {
                 if (text.written().len > 0) {
                     try paragraphs.append(allocator, .{
-                        .text = try allocator.dupe(u8, text.written()),
-                        .verses = try verses.toOwnedSlice(allocator),
-                        .words = try words.toOwnedSlice(allocator),
+                        .text = if (text.written().len == 0) "" else try allocator.dupe(u8, text.written()),
+                        .verses = if (verses.items.len == 0) &.{} else try verses.toOwnedSlice(allocator),
+                        .words = if (words.items.len == 0) &.{} else try words.toOwnedSlice(allocator),
                     });
                     text.clearRetainingCapacity();
                     verses = .empty;

@@ -1,12 +1,12 @@
 .{
     .name = .modules,
-    .version = "0.7.1",
+    .version = "0.8.0",
     .fingerprint = 0x2eb743d7876c4857,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .resources = .{
-            .url = "git+https://github.com/loftafi/resources?ref=5.0.3#a7574afc0249b72e687d052e7564820d31803a17",
-            .hash = "resources-5.0.3-J0GwI728zAAWvojGKYaBkMO1MO1rl0kKwfDMWrum0rMZ",
+            .url = "git+https://github.com/loftafi/resources?ref=5.1.0#4aa94ede54dbf8e6f12537710491146d54a7b476",
+            .hash = "resources-5.1.0-J0GwI728zADrbxcS6qq3bYa8MrafB4NbPotRUGiOmxZn",
         },
     },
     .paths = .{

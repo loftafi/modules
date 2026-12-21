@@ -5,8 +5,9 @@
 const std = @import("std");
 const testing = std.testing;
 
-pub const Module = @import("Module.zig");
+pub const BSB = @import("BSB.zig");
 pub const Byzantine = @import("Byzantine.zig");
+pub const Module = @import("Module.zig");
 pub const Nestle = @import("Nestle.zig");
 
 test {

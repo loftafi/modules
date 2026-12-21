@@ -3,7 +3,7 @@ pub fn ev(a: TokenType, b: Token) !Token {
     if (a == b) {
         return b;
     }
-    err("Expected {s}={any}", .{ @tagName(a), b });
+    err("Expected {t}={t} -- {any}", .{ a, b, b });
     return error.IncorrectTokenTypeReturned;
 }
 

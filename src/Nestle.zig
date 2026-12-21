@@ -45,6 +45,13 @@ pub fn reader() type {
     };
 }
 
+/// Return only the needed/used tokens from the Nestle data file.
+///
+/// BCV     text    func_morph      form_morph      strongs lemma   normalized
+/// Matt 1:1        Βίβλος  N-NSF   N-NSF   976     βίβλος  Βίβλος
+/// Matt 1:1        γενέσεως        N-GSF   N-GSF   1078    γένεσις γενέσεως
+/// Matt 1:1        Ἰησοῦ   N-GSM   N-GSM   2424    Ἰησοῦς  Ἰησοῦ
+///
 const NestleParser = struct {
     /// This is a pointer to the data buffer that is advanced as we read.
     data: []u8 = "",
@@ -77,17 +84,17 @@ const NestleParser = struct {
     pub fn next(self: *NestleParser) Parsing.Error!Token {
         _ = self.skip_space();
         if (self.data.len == 0) return .eof;
-        var value = self.read_field();
+        var value = self.readField();
 
         // If first column is "BCV" this is a header row, skip it.
         if (self.column == 0 and std.mem.eql(u8, "BCV", value)) {
-            _ = self.read_field();
-            _ = self.read_field();
-            _ = self.read_field();
-            _ = self.read_field();
-            _ = self.read_field();
-            _ = self.read_field();
-            value = self.read_field();
+             self.skipField();
+             self.skipField();
+             self.skipField();
+             self.skipField();
+             self.skipField();
+             self.skipField();
+            value = self.readField();
         }
 
         // Depending on the column, a different token type is returned.
@@ -112,7 +119,7 @@ const NestleParser = struct {
                 } };
             },
             3 => {
-                value = self.read_field();
+                value = self.readField();
                 const parsing = Byzantine.parse(value) catch |f| {
                     std.log.err("Faild parsing {s}. {any}", .{ value, f });
                     return .{ .invalid_token = value };
@@ -123,8 +130,8 @@ const NestleParser = struct {
             4 => unreachable,
             5 => {
                 // Skip last two columns
-                _ = self.read_field();
-                _ = self.read_field();
+                self.skipField();
+                self.skipField();
                 self.column = 0;
                 return self.read_strongs_field(value);
             },
@@ -132,7 +139,11 @@ const NestleParser = struct {
         }
     }
 
-    fn read_field(self: *NestleParser) []const u8 {
+    fn skipField(self: *NestleParser) void {
+        _ = self.readField();
+    }
+
+    fn readField(self: *NestleParser) []const u8 {
         _ = self.skip_space();
         var word: []const u8 = "";
         var value: []u8 = self.data;
