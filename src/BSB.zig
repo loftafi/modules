@@ -314,17 +314,25 @@ test "basic" {
     try ee(1, v.verse.verse);
     v = try ev(.word, try p.next());
     try expectEqualStrings("In", v.word.word);
+    v = try ev(.strongs, try p.next());
+    try ee(1722, v.strongs[0]);
+    try ee(0, v.strongs[1]);
     //v = try ev(.parsing, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("[the] beginning", v.word.word);
+    v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("was", v.word.word);
+    v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("the", v.word.word);
+    v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("Word", v.word.word);
+    v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("God", v.word.word);
+    v = try ev(.strongs, try p.next());
     v = try ev(.paragraph, try p.next());
     v = try ev(.verse, try p.next());
     try ee(.genesis, v.verse.book);
@@ -332,12 +340,18 @@ test "basic" {
     try ee(2, v.verse.verse);
     v = try ev(.word, try p.next());
     try expectEqualStrings("Now the earth", v.word.word);
+    v = try ev(.strongs, try p.next());
+    try ee(776, v.strongs[0]);
+    try ee(0, v.strongs[1]);
     v = try ev(.word, try p.next());
     try expectEqualStrings("was", v.word.word);
+    v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("formless", v.word.word);
+    v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("and void", v.word.word);
+    v = try ev(.strongs, try p.next());
 }
 
 const std = @import("std");
