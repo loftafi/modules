@@ -107,9 +107,12 @@ const BereanParser = struct {
         const verse = self.readField();
         self.skipFields(2);
         const paragraph = self.readField();
+        self.skipFields(1);
+        const begin_quote = self.readField();
+        var text = self.readField();
+        const punctuation = self.readField();
+        const end_quote = self.readField();
         self.skipFields(2);
-        const text = self.readField();
-        self.skipFields(4);
 
         if (paragraph.len > 0)
             self.queue.pushBackAssumeCapacity(.{ .paragraph = {} });
@@ -139,9 +142,30 @@ const BereanParser = struct {
         }
 
         if (text.len > 0) {
+            const word = text;
+            if (punctuation.len > 0) {
+                for (punctuation) |i| {
+                    text.len += 1;
+                    text[text.len - 1] = i;
+                }
+            }
+            if (end_quote.len > 0) {
+                for (end_quote) |i| {
+                    text.len += 1;
+                    text[text.len - 1] = i;
+                }
+            }
+            if (begin_quote.len > 0) {
+                for (0..begin_quote.len) |i| {
+                    text.ptr -= 1;
+                    text.len += 1;
+                    text[0] = begin_quote[begin_quote.len - 1 - i];
+                }
+            }
+            std.log.info("append {q} {q} = {q}", .{ word, punctuation, text });
             self.queue.pushBackAssumeCapacity(.{ .word = .{
                 .text = text,
-                .word = remove_punctuation(text),
+                .word = word,
             } });
         }
 
@@ -193,8 +217,7 @@ const BereanParser = struct {
         _ = self.readField();
     }
 
-    pub fn readField(self: *BereanParser) []const u8 {
-        var word: []const u8 = "";
+    pub fn readField(self: *BereanParser) []u8 {
         while (self.data.len > 0 and self.data[0] == ' ') {
             self.data = self.data[1..];
         }
@@ -202,8 +225,8 @@ const BereanParser = struct {
         var value: []u8 = self.data;
         value.len = 0;
         var end: usize = 0;
-        // Read characters until we hit end of field or end of line.
 
+        // Read characters until we hit end of field or end of line.
         while (self.data.len > 0) {
             if (is_eol(self.data[0])) break;
             if (self.data[0] == '\t') break;
@@ -220,7 +243,6 @@ const BereanParser = struct {
         //    value[value.len - 2] = a[1];
         //    value[value.len - 1] = a[2];
         //}
-        word = value;
 
         if (self.data.len > 0) {
             if (self.data[0] == '\t') {
