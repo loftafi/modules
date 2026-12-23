@@ -127,6 +127,8 @@ const BereanParser = struct {
         // If line has no English data, skip it
         if (std.mem.eql(u8, text, ". . ."))
             return self.next();
+        if (std.mem.eql(u8, text, "vvv"))
+            return self.next();
 
         if (verse.len > 0) {
             if (praxis.parse_reference(verse)) |reference| {
@@ -143,26 +145,28 @@ const BereanParser = struct {
 
         if (text.len > 0) {
             const word = text;
-            if (punctuation.len > 0) {
-                for (punctuation) |i| {
-                    text.len += 1;
-                    text[text.len - 1] = i;
-                }
+            // Move any punctuation in the backing tsv data
+            // up against the actual text field.
+            for (punctuation) |i| {
+                text.len += 1;
+                text[text.len - 1] = i;
             }
             if (end_quote.len > 0) {
+                @branchHint(.unlikely);
                 for (end_quote) |i| {
                     text.len += 1;
                     text[text.len - 1] = i;
                 }
             }
             if (begin_quote.len > 0) {
+                @branchHint(.unlikely);
                 for (0..begin_quote.len) |i| {
                     text.ptr -= 1;
                     text.len += 1;
                     text[0] = begin_quote[begin_quote.len - 1 - i];
                 }
             }
-            std.log.info("append {q} {q} = {q}", .{ word, punctuation, text });
+            std.log.info("append {q}+{q}+{q}+{q} = {q}", .{ begin_quote, word, punctuation, end_quote, text });
             self.queue.pushBackAssumeCapacity(.{ .word = .{
                 .text = text,
                 .word = word,
@@ -294,7 +298,7 @@ test "basic" {
         "999999\t78169\t615115\t26046\tGreek\tἀρχῇ\tἀρχῇ\tarchē\tN-DFS\tNoun - Dative Feminine Singular\t\t746\t\t\t\t\t\t\t [the] beginning \t\t\t\t\n" ++
         "999999\t78170\t615116\t26046\tGreek\tἦν\tἦν\tēn\tV-IIA-3S\tVerb - Imperfect Indicative Active - 3rd Person Singular\t\t1510\t\t\t\t\t\t\t was \t\t\t\t\n" ++
         "999999\t78171\t615117\t26046\tGreek\tὁ\tὁ\tho\tArt-NMS\tArticle - Nominative Masculine Singular\t\t3588\t\t\t\t\t\t\t the \t\t\t\t\n" ++
-        "999999\t78172\t615118\t26046\tGreek\tΛόγος\tΛόγος\tLogos\tN-NMS\tNoun - Nominative Masculine Singular\t\t3056\t\t\t\t\t\t\t Word \t,\t\t\t\n" ++
+        "999999\t78172\t615118\t26046\tGreek\tΛόγος\tΛόγος\tLogos\tN-NMS\tNoun - Nominative Masculine Singular\t\t3056\t\t\t\t\t\t\"\t Word \t,\t\"\t\t\n" ++
         "999999\t78181\t615130\t26046\tGreek\tΘεὸς\tΘεὸς\tTheos\tN-NMS\tNoun - Nominative Masculine Singular\t\t2316\t\t\t\t\t\t\t God \t.\t\t\t\n" ++
         "999999\t78185\t615131\t26046\tGreek\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\n" ++
         "999999\t78186\t615132\t26046\tGreek\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\n" ++
@@ -323,12 +327,14 @@ test "basic" {
     v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("was", v.word.word);
+    try expectEqualStrings("was", v.word.text);
     v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("the", v.word.word);
     v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("Word", v.word.word);
+    try expectEqualStrings("\"Word,\"", v.word.text);
     v = try ev(.strongs, try p.next());
     v = try ev(.word, try p.next());
     try expectEqualStrings("God", v.word.word);
